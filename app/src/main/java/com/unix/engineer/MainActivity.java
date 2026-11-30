@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
 
     private void showMessage(String text) {
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#0B5D3B"));
+        root.setBackgroundColor(Color.parseColor("#17365D"));
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextColor(Color.WHITE);
