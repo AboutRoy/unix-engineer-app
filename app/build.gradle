@@ -1,0 +1,28 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.unix.engineer'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.unix.engineer"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "0.1"
+    }
+
+    buildTypes {
+        debug {
+            // app-debug.apk is signed with the standard Android debug key,
+            // so it installs directly via `adb install` for testing.
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

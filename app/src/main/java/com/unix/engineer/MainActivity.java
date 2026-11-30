@@ -1,0 +1,204 @@
+package com.unix.engineer;
+
+import android.app.Activity;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.telephony.TelephonyManager;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * Unix Engineer — native control shell (v0.1).
+ *
+ * Responsibilities of this first build:
+ *   1. Device Owner kiosk (lock task) — locks the phone to this app.
+ *   2. 3-app allowlist — this app + WhatsApp + Phone/Dialer only.
+ *   3. SIM-lock — remembers the Unix SIM's ICCID; blocks the device if the SIM is swapped.
+ *   4. Forces location ON and holds the location/phone permissions.
+ *   5. Loads the Service Desk web UI (the engineer flow we already built) in a WebView.
+ *
+ * Dev escape during testing: press Volume-Down 5 times to leave kiosk.
+ */
+public class MainActivity extends Activity {
+
+    private static final String PREFS = "unix_engineer";
+    private static final String KEY_ICCID = "sim_iccid";
+
+    // Apps allowed to run while the device is locked to the kiosk.
+    private static final String[] LOCK_TASK_PACKAGES = new String[]{
+            "com.unix.engineer",            // this app
+            "com.whatsapp",                 // WhatsApp
+            "com.whatsapp.w4b",             // WhatsApp Business
+            "com.samsung.android.dialer",   // Samsung Phone
+            "com.samsung.android.incallui",
+            "com.google.android.dialer",
+            "com.android.dialer",
+            "com.android.incallui",
+            "com.android.server.telecom"
+    };
+
+    private DevicePolicyManager dpm;
+    private ComponentName admin;
+    private int volDownCount = 0;
+    private long lastVolDown = 0;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        dpm = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
+        admin = new ComponentName(this, AdminReceiver.class);
+
+        boolean isOwner = dpm != null && dpm.isDeviceOwnerApp(getPackageName());
+
+        if (!isOwner) {
+            // Installed but not yet provisioned as Device Owner.
+            showMessage("Unix Engineer installed.\n\nNot yet provisioned.\n\n" +
+                    "On the laptop run:\n\nadb shell dpm set-device-owner com.unix.engineer/.AdminReceiver\n\n" +
+                    "then reopen this app.");
+            return;
+        }
+
+        applyPolicies();
+
+        // --- SIM lock check ---
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String stored = prefs.getString(KEY_ICCID, null);
+        String current = readIccid();
+
+        if (stored == null) {
+            // First run as owner → enroll whatever SIM is in now as the Unix SIM.
+            if (current != null) {
+                prefs.edit().putString(KEY_ICCID, current).apply();
+                stored = current;
+            }
+        }
+
+        if (stored != null && (current == null || !current.equals(stored))) {
+            showMessage("SIM CHANGED\n\nThis device is locked to the Unix SIM.\n" +
+                    "Please contact Unix Stitch Machine.");
+            // Stay in kiosk on the lock screen.
+            startKiosk();
+            return;
+        }
+
+        // --- Normal path: load the engineer web UI in a kiosk WebView ---
+        WebView web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        web.setWebViewClient(new WebViewClient());  // keep navigation inside the app
+        web.loadUrl(getString(R.string.server_url));
+        setContentView(web, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        startKiosk();
+    }
+
+    /** Device Owner policies: kiosk allowlist, forced location, auto-granted permissions. */
+    private void applyPolicies() {
+        try {
+            dpm.setLockTaskPackages(admin, LOCK_TASK_PACKAGES);
+        } catch (Exception ignored) {}
+
+        // Auto-grant the runtime permissions this app needs (no user prompts).
+        try {
+            dpm.setPermissionGrantState(admin, getPackageName(),
+                    "android.permission.ACCESS_FINE_LOCATION",
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            dpm.setPermissionGrantState(admin, getPackageName(),
+                    "android.permission.READ_PHONE_STATE",
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+        } catch (Exception ignored) {}
+
+        // Force location services ON (Device Owner privilege).
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                dpm.setLocationEnabled(admin, true);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void startKiosk() {
+        try {
+            startLockTask();
+        } catch (Exception ignored) {}
+    }
+
+    /** Read the SIM serial (ICCID). Works because this app is Device Owner. */
+    private String readIccid() {
+        try {
+            TelephonyManager tm = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+            if (tm == null) return null;
+            String iccid = tm.getSimSerialNumber();
+            if (iccid == null || iccid.trim().isEmpty()) return null;
+            return iccid.trim();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void showMessage(String text) {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor("#0B5D3B"));
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(18);
+        tv.setPadding(48, 48, 48, 48);
+        tv.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        lp.gravity = Gravity.CENTER;
+        root.addView(tv, lp);
+        setContentView(root);
+    }
+
+    /** Dev escape: Volume-Down 5 times within 3s leaves kiosk (for testing only). */
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            long now = System.currentTimeMillis();
+            if (now - lastVolDown > 3000) volDownCount = 0;
+            lastVolDown = now;
+            volDownCount++;
+            if (volDownCount >= 5) {
+                volDownCount = 0;
+                try {
+                    stopLockTask();
+                    Toast.makeText(this, "Kiosk unlocked (dev)", Toast.LENGTH_SHORT).show();
+                } catch (Exception ignored) {}
+            }
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    /** Block the Back button from leaving the kiosk; let the WebView go back instead. */
+    @Override
+    public void onBackPressed() {
+        View content = findViewById(android.R.id.content);
+        if (content instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) content;
+            if (vg.getChildCount() > 0 && vg.getChildAt(0) instanceof WebView) {
+                WebView w = (WebView) vg.getChildAt(0);
+                if (w.canGoBack()) { w.goBack(); return; }
+            }
+        }
+        // Swallow back in kiosk mode.
+    }
+}
