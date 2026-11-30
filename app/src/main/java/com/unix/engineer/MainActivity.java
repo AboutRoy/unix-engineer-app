@@ -4,10 +4,13 @@ import android.app.Activity;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.telephony.TelephonyManager;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -15,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.GeolocationPermissions;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -104,7 +108,19 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setGeolocationEnabled(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        web.setWebViewClient(new WebViewClient());  // keep navigation inside the app
+        // Keep normal pages inside the app, but let tel:/WhatsApp links open the
+        // native Phone and WhatsApp apps (both allowed by the kiosk allowlist).
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handleUrl(request.getUrl().toString());
+            }
+            @Override
+            @SuppressWarnings("deprecation")
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleUrl(url);
+            }
+        });
         // Grant the Service Desk web UI access to the device GPS (the app itself
         // already holds the location permission and forces location services on).
         web.setWebChromeClient(new WebChromeClient() {
@@ -114,7 +130,12 @@ public class MainActivity extends Activity {
                 callback.invoke(origin, true, false);
             }
         });
-        web.loadUrl(getString(R.string.server_url));
+
+        // Identify this device to the Service Desk so registration binds engineer <-> device.
+        String androidId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        String url = getString(R.string.server_url);
+        url += (url.contains("?") ? "&" : "?") + "device_id=" + androidId;
+        web.loadUrl(url);
         setContentView(web, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -162,6 +183,31 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Open tel: in the dialer and WhatsApp links in the WhatsApp app; load everything else in-page. */
+    private boolean handleUrl(String url) {
+        try {
+            if (url.startsWith("tel:")) {
+                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse(url)));
+                return true;
+            }
+            if (url.startsWith("whatsapp:") || url.contains("wa.me") || url.contains("api.whatsapp.com")) {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.setPackage("com.whatsapp");
+                try {
+                    startActivity(i);
+                } catch (Exception notInstalled) {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                }
+                return true;
+            }
+            if (url.startsWith("sms:") || url.startsWith("mailto:")) {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false; // normal http(s) → load inside the WebView
     }
 
     private void showMessage(String text) {
