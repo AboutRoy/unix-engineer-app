@@ -201,27 +201,36 @@ public class MainActivity extends Activity {
 
     /** Open tel: in the dialer and WhatsApp links in the WhatsApp app; load everything else in-page. */
     private boolean handleUrl(String url) {
-        try {
-            if (url.startsWith("tel:")) {
-                startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse(url)));
-                return true;
-            }
-            if (url.startsWith("whatsapp:") || url.contains("wa.me") || url.contains("api.whatsapp.com")) {
-                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                i.setPackage("com.whatsapp");
-                try {
-                    startActivity(i);
-                } catch (Exception notInstalled) {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                }
-                return true;
-            }
-            if (url.startsWith("sms:") || url.startsWith("mailto:")) {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                return true;
-            }
-        } catch (Exception ignored) {}
+        if (url.startsWith("tel:")) {
+            try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse(url))); }
+            catch (Exception e) { toast("No phone app available"); }
+            return true;
+        }
+        if (url.startsWith("whatsapp:") || url.contains("wa.me") || url.contains("api.whatsapp.com")) {
+            if (!openWhatsApp(url)) toast("WhatsApp is not installed on this device");
+            return true; // handled either way → never show a WebView error page
+        }
+        if (url.startsWith("sms:") || url.startsWith("mailto:")) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+            return true;
+        }
         return false; // normal http(s) → load inside the WebView
+    }
+
+    private boolean openWhatsApp(String url) {
+        for (String pkg : new String[]{"com.whatsapp", "com.whatsapp.w4b"}) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                i.setPackage(pkg);
+                startActivity(i);
+                return true;
+            } catch (Exception ignored) {}
+        }
+        return false;
+    }
+
+    private void toast(String m) {
+        try { Toast.makeText(this, m, Toast.LENGTH_SHORT).show(); } catch (Exception ignored) {}
     }
 
     private void showMessage(String text) {
