@@ -17,6 +17,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.GeolocationPermissions;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -129,6 +130,13 @@ public class MainActivity extends Activity {
                     GeolocationPermissions.Callback callback) {
                 callback.invoke(origin, true, false);
             }
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                // Grant the web UI camera + microphone (for barcode scan, before/after video, face capture).
+                runOnUiThread(new Runnable() {
+                    public void run() { request.grant(request.getResources()); }
+                });
+            }
         });
 
         // Identify this device to the Service Desk so registration binds engineer <-> device.
@@ -155,6 +163,12 @@ public class MainActivity extends Activity {
                     DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
             dpm.setPermissionGrantState(admin, getPackageName(),
                     "android.permission.READ_PHONE_STATE",
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            dpm.setPermissionGrantState(admin, getPackageName(),
+                    "android.permission.CAMERA",
+                    DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            dpm.setPermissionGrantState(admin, getPackageName(),
+                    "android.permission.RECORD_AUDIO",
                     DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
         } catch (Exception ignored) {}
 
