@@ -199,7 +199,7 @@ public class MainActivity extends Activity {
             while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
             is.close();
             byte[] ca = bos.toByteArray();
-            if (!dpm.hasCaInstalled(admin, ca)) dpm.installCaCert(admin, ca);
+            if (!dpm.hasCaCertInstalled(admin, ca)) dpm.installCaCert(admin, ca);
         } catch (Exception ignored) {}
     }
 
