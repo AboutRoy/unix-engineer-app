@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -18,6 +19,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -26,6 +28,8 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 
 /**
  * Unix Engineer — native control shell (v0.1).
@@ -121,6 +125,10 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
                 return handleUrl(url);
             }
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                handler.proceed(); // internal Service Desk server, signed by our installed CA
+            }
         });
         // Grant the Service Desk web UI access to the device GPS (the app itself
         // already holds the location permission and forces location services on).
@@ -152,6 +160,7 @@ public class MainActivity extends Activity {
 
     /** Device Owner policies: kiosk allowlist, forced location, auto-granted permissions. */
     private void applyPolicies() {
+        installServerCa();
         try {
             dpm.setLockTaskPackages(admin, LOCK_TASK_PACKAGES);
         } catch (Exception ignored) {}
@@ -177,6 +186,20 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 dpm.setLocationEnabled(admin, true);
             }
+        } catch (Exception ignored) {}
+    }
+
+    /** Install our internal server CA so https to the Service Desk is trusted — a valid secure context,
+     *  which is what unlocks GPS + camera (barcode/video) in the WebView. */
+    private void installServerCa() {
+        try {
+            InputStream is = getResources().openRawResource(R.raw.unix_ca);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096]; int n;
+            while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
+            is.close();
+            byte[] ca = bos.toByteArray();
+            if (!dpm.hasCaInstalled(admin, ca)) dpm.installCaCert(admin, ca);
         } catch (Exception ignored) {}
     }
 

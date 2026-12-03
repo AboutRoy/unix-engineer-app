@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Unix Engineer</string>
     <!-- Change this to the Service Desk server address on your network. -->
-    <string name="server_url">http://192.168.0.128:8000</string>
+    <string name="server_url">https://192.168.0.128:8000</string>
 </resources>
