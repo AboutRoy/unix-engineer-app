@@ -30,6 +30,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
 
 /**
  * Unix Engineer — native control shell (v0.1).
@@ -127,7 +129,10 @@ public class MainActivity extends Activity {
             }
             @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
-                handler.proceed(); // internal Service Desk server, signed by our installed CA
+                // Public address (Cloudflare) has a trusted certificate and never lands here.
+                // Office address: allow ONLY a certificate signed by our own Unix CA; refuse
+                // anything else, so nobody on public Wi-Fi / mobile data can pose as the server.
+                if (signedByUnixCa(error)) handler.proceed(); else handler.cancel();
             }
         });
         // Grant the Service Desk web UI access to the device GPS (the app itself
@@ -201,6 +206,31 @@ public class MainActivity extends Activity {
             byte[] ca = bos.toByteArray();
             if (!dpm.hasCaCertInstalled(admin, ca)) dpm.installCaCert(admin, ca);
         } catch (Exception ignored) {}
+    }
+
+    /** True only if the server certificate was issued by the bundled Unix Internal Root CA. */
+    private boolean signedByUnixCa(SslError error) {
+        try {
+            if (error.getCertificate() == null) return false;
+            X509Certificate leaf = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                leaf = error.getCertificate().getX509Certificate();
+            } else {   // Android 7-9: the certificate bytes are in the saved state bundle
+                byte[] der = android.net.http.SslCertificate.saveState(error.getCertificate()).getByteArray("x509-certificate");
+                if (der != null) leaf = (X509Certificate) CertificateFactory.getInstance("X.509")
+                        .generateCertificate(new java.io.ByteArrayInputStream(der));
+            }
+            if (leaf == null) return false;
+            X509Certificate ca;
+            try (InputStream is = getResources().openRawResource(R.raw.unix_ca)) {
+                ca = (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(is);
+            }
+            leaf.checkValidity();
+            leaf.verify(ca.getPublicKey());
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void startKiosk() {
