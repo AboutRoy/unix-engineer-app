@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Unix Engineer</string>
-    <!-- Change this to the Service Desk server address on your network. -->
+    <!-- Service Desk address.
+         Office Wi-Fi only:   https://192.168.0.128:8000   (our own certificate)
+         Anywhere (field):    https://service.YOUR-DOMAIN  (Cloudflare Tunnel, trusted certificate)
+         Engineers travel, so switch to the Cloudflare address once it is set up. -->
     <string name="server_url">https://192.168.0.128:8000</string>
 </resources>
