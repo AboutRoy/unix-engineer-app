@@ -3,7 +3,7 @@
     <string name="app_name">Unix Engineer</string>
     <!-- Service Desk address.
          Office Wi-Fi only:   https://192.168.0.128:8000   (our own certificate)
-         Anywhere (field):    https://service.YOUR-DOMAIN  (Cloudflare Tunnel, trusted certificate)
-         Engineers travel, so switch to the Cloudflare address once it is set up. -->
-    <string name="server_url">https://192.168.0.128:8000</string>
+         Anywhere (field):    https://service.unixind.com  (Cloudflare Tunnel, trusted certificate)
+         Using the Cloudflare address, so the app works on mobile data too. -->
+    <string name="server_url">https://service.unixind.com</string>
 </resources>
